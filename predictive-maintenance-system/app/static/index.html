@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Predictive Maintenance Command Center</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --border: #1f2937;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --green: #10b981;
+      --yellow: #f59e0b;
+      --red: #ef4444;
+      --blue: #3b82f6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 20px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 20px; gap: 12px;
+    }
+    .title h1 { font-size: 1.45rem; font-weight: 700; letter-spacing: 0.3px; }
+    .title p { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    select, button {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 8px; font-size: 0.85rem; cursor: pointer;
+    }
+    button.danger { background: #7f1d1d; border-color: var(--red); font-weight: 600; }
+    button.danger:hover { background: #991b1b; }
+    button.primary { background: #1d4ed8; border-color: var(--blue); font-weight: 600; }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px; margin-bottom: 20px;
+    }
+    .kpi-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    }
+    .kpi-card span { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; }
+    .kpi-card h2 { font-size: 1.6rem; margin-top: 6px; }
+    .machines-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px; margin-bottom: 20px;
+    }
+    .machine-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+      transition: border-color 0.3s;
+    }
+    .machine-card.CRITICAL { border-color: var(--red); box-shadow: 0 0 18px rgba(239, 68, 68, 0.25); }
+    .machine-card.WARNING { border-color: var(--yellow); }
+    .m-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .badge {
+      padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700;
+    }
+    .badge.HEALTHY { background: rgba(16, 185, 129, 0.15); color: var(--green); }
+    .badge.WARNING { background: rgba(245, 158, 11, 0.15); color: var(--yellow); }
+    .badge.CRITICAL { background: rgba(239, 68, 68, 0.2); color: var(--red); }
+    .prob-bar-bg { background: #1f2937; height: 10px; border-radius: 6px; overflow: hidden; margin: 10px 0; }
+    .prob-bar-fill { height: 100%; transition: width 0.4s ease; }
+    .metrics-mini {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px;
+    }
+    .metric-box { background: #0f172a; padding: 8px; border-radius: 8px; font-size: 0.8rem; }
+    .metric-box small { color: var(--muted); display: block; font-size: 0.72rem; }
+    .bottom-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; }
+    @media (max-width: 900px) { .bottom-grid { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    }
+    .panel h3 { font-size: 1rem; margin-bottom: 12px; }
+    .alert-item {
+      border-left: 4px solid var(--red); background: rgba(239, 68, 68, 0.08);
+      padding: 10px 12px; border-radius: 6px; margin-bottom: 10px; font-size: 0.85rem;
+    }
+    .alert-item small { color: var(--muted); display: block; margin-top: 4px; }
+    .feat-row { display: flex; justify-content: space-between; font-size: 0.83rem; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title">
+      <h1>Industrial Predictive Maintenance Command Center</h1>
+      <p>Real-Time Telemetry Stream • 24h ML Failure Prediction • Automated Alert Engine</p>
+    </div>
+    <div class="controls">
+      <select id="faultMachineSelect">
+        <option value="TURBINE-01">TURBINE-01 (Gas Turbine)</option>
+        <option value="COMPRESSOR-02">COMPRESSOR-02 (Compressor)</option>
+        <option value="PUMP-03">PUMP-03 (Coolant Pump)</option>
+      </select>
+      <button class="danger" onclick="triggerFault()">Simulate Equipment Fault</button>
+      <button onclick="resetFault()">Restore Normal</button>
+    </div>
+  </header>
+
+  <section class="kpi-grid">
+    <div class="kpi-card"><span>Stream Status</span><h2 id="streamStatus" style="color: var(--green);">LIVE</h2></div>
+    <div class="kpi-card"><span>Telemetry Events Processed</span><h2 id="eventsCount">0</h2></div>
+    <div class="kpi-card"><span>Active Critical Alerts</span><h2 id="alertsCount" style="color: var(--red);">0</h2></div>
+    <div class="kpi-card"><span>Model ROC-AUC / F1</span><h2 id="modelScore">--</h2></div>
+  </section>
+
+  <section class="machines-grid" id="machinesContainer"></section>
+
+  <section class="bottom-grid">
+    <div class="panel">
+      <h3>Live 24-Hour Failure Probability Trend (All Assets)</h3>
+      <canvas id="riskChart" height="135"></canvas>
+    </div>
+    <div class="panel">
+      <h3>Real-Time Alert Triggers (Threshold &ge; <span id="threshLabel">0.70</span>)</h3>
+      <div id="alertsList" style="max-height: 220px; overflow-y: auto;"></div>
+      <h3 style="margin-top: 14px;">Model Feature Importance</h3>
+      <div id="featureImportanceList"></div>
+    </div>
+  </section>
+
+  <script>
+    const ctx = document.getElementById('riskChart').getContext('2d');
+    const riskChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          { label: 'TURBINE-01', data: [], borderColor: '#3b82f6', tension: 0.3 },
+          { label: 'COMPRESSOR-02', data: [], borderColor: '#10b981', tension: 0.3 },
+          { label: 'PUMP-03', data: [], borderColor: '#f59e0b', tension: 0.3 }
+        ]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          y: { min: 0, max: 1, grid: { color: '#1f2937' }, ticks: { color: '#9ca3af' } },
+          x: { grid: { display: false }, ticks: { color: '#9ca3af', maxTicksLimit: 8 } }
+        },
+        plugins: { legend: { labels: { color: '#f3f4f6' } } }
+      }
+    });
+
+    function renderMachines(machines) {
+      const container = document.getElementById('machinesContainer');
+      container.innerHTML = '';
+      Object.values(machines).forEach(m => {
+        const p = m.prediction;
+        const color = p.status === 'CRITICAL' ? '#ef4444' : (p.status === 'WARNING' ? '#f59e0b' : '#10b981');
+        const driftBadge = m.data_quality.drift_detected
+          ? `<span style="color:#f59e0b;font-size:0.75rem;">Sensor Drift (+${m.data_quality.drift_offset_c}°C)</span>`
+          : `<span style="color:#9ca3af;font-size:0.75rem;">Calibrated</span>`;
+
+        container.innerHTML += `
+          <div class="machine-card ${p.status}">
+            <div class="m-header">
+              <div>
+                <strong>${m.machine_id}</strong> <span style="color:#9ca3af;font-size:0.82rem;">• ${m.machine_name}</span>
+                <div>${driftBadge}</div>
+              </div>
+              <span class="badge ${p.status}">${p.status}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:0.85rem;">
+              <span>24h Failure Probability</span>
+              <strong style="color:${color};">${p.risk_percentage}%</strong>
+            </div>
+            <div class="prob-bar-bg">
+              <div class="prob-bar-fill" style="width:${p.risk_percentage}%;background:${color};"></div>
+            </div>
+            <div style="font-size:0.78rem;color:#9ca3af;">Diagnosis: ${p.root_cause}</div>
+            <div class="metrics-mini">
+              <div class="metric-box"><small>Temp</small>${m.metrics.temperature_c} °C</div>
+              <div class="metric-box"><small>Vibration</small>${m.metrics.vibration_mms} mm/s</div>
+              <div class="metric-box"><small>Pressure</small>${m.metrics.pressure_bar} bar</div>
+              <div class="metric-box"><small>RPM</small>${m.metrics.rpm}</div>
+              <div class="metric-box"><small>Power</small>${m.metrics.power_kw} kW</div>
+              <div class="metric-box"><small>Acoustic</small>${m.metrics.acoustic_db} dB</div>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    function renderAlerts(alerts) {
+      const list = document.getElementById('alertsList');
+      document.getElementById('alertsCount').textContent = alerts.length;
+      if (!alerts.length) {
+        list.innerHTML = `<p style="color:#9ca3af;font-size:0.85rem;">No critical threshold breaches detected. All assets operating safely.</p>`;
+        return;
+      }
+      list.innerHTML = alerts.map(a => `
+        <div class="alert-item">
+          <strong>${a.machine_id} — Risk ${(a.failure_probability * 100).toFixed(1)}%</strong>
+          <div>${a.root_cause}</div>
+          <small>${new Date(a.timestamp).toLocaleTimeString()} • Channels: ${a.delivery_channels.join(', ')}</small>
+        </div>
+      `).join('');
+    }
+
+    async function initDashboard() {
+      const res = await fetch('/api/snapshot');
+      const data = await res.json();
+      const mm = data.model_metrics;
+      document.getElementById('modelScore').textContent = `${mm.roc_auc} / ${mm.f1_score}`;
+      document.getElementById('featureImportanceList').innerHTML = Object.entries(mm.feature_importance)
+        .map(([k, v]) => `<div class="feat-row"><span>${k}</span><strong>${(v * 100).toFixed(1)}%</strong></div>`)
+        .join('');
+
+      const evtSource = new EventSource('/api/stream');
+      evtSource.onmessage = (event) => {
+        const payload = JSON.parse(event.data);
+        document.getElementById('eventsCount').textContent = payload.events_processed;
+        document.getElementById('threshLabel').textContent = payload.alert_threshold.toFixed(2);
+        renderMachines(payload.machines);
+        renderAlerts(payload.alerts);
+
+        const timeLabel = new Date().toLocaleTimeString();
+        riskChart.data.labels.push(timeLabel);
+        if (riskChart.data.labels.length > 25) riskChart.data.labels.shift();
+
+        ['TURBINE-01', 'COMPRESSOR-02', 'PUMP-03'].forEach((id, idx) => {
+          const val = payload.machines[id]?.prediction?.failure_probability ?? 0;
+          riskChart.data.datasets[idx].data.push(val);
+          if (riskChart.data.datasets[idx].data.length > 25) riskChart.data.datasets[idx].data.shift();
+        });
+        riskChart.update('none');
+      };
+    }
+
+    async function triggerFault() {
+      const machineId = document.getElementById('faultMachineSelect').value;
+      await fetch('/api/simulate/fault', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ machine_id: machineId, duration_ticks: 12 })
+      });
+    }
+
+    async function resetFault() {
+      await fetch('/api/simulate/reset', { method: 'POST' });
+    }
+
+    initDashboard();
+  </script>
+</body>
+</html>

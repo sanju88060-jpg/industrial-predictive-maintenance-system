@@ -1,0 +1,12 @@
+services:
+  predictive-maintenance:
+    build: .
+    container_name: industrial-predictive-maintenance
+    ports:
+      - "8000:8000"
+    environment:
+      - ALERT_THRESHOLD=0.70
+      - ALERT_WEBHOOK_URL=${ALERT_WEBHOOK_URL:-}
+    volumes:
+      - ./models:/app/models
+    restart: unless-stopped
